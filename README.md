@@ -48,3 +48,16 @@ The build prefers `trixie-backports` for all APT package installations, includin
 - 🔍 Trivy blocks publishing on fixable HIGH and CRITICAL findings and generates a CycloneDX SBOM as a workflow artifact. The exact tested image is published under `latest` and a unique `sha-<commit>-<run>-<attempt>` tag. For reproducible deployment, pin the registry digest.
 - The hourly schedule (minute 23 UTC) checks the Debian package indexes, including security updates. If the indexes or revision have changed since a successful scheduled publish, it builds again. Release builds reuse Docker layers from GitHub Actions Cache; the APT layer is invalidated when the package-index fingerprint or the package-install instructions change. This checks repository indexes, not whether an individual changed package is installed in the image. GitHub may delay scheduled runs.
 - Dependabot checks the pinned Debian base daily and GitHub Actions weekly, proposing changes via pull request. The separately downloaded Sunshine package stays pinned; update its URL and SHA-256 together.
+
+
+## Supply-Chain Security & CI Scanning
+
+| Check | Trigger | Scope | Blocks CI? |
+| --- | --- | --- | --- |
+| **Dependabot Cooldown** | Automated PRs | 3-day cooldown (`cooldown.default-days: 3`) before opening PRs for new GitHub Actions and Docker updates | Preventive |
+| **zizmor** | PR & `push` to `main` (on `.github/workflows/**`), daily `03:17 UTC`, manual | `.github/workflows/**` (SHA pinning, template injection, permissions) + SARIF | Yes |
+| **osv-scanner** | PR & `push` to `main` (on `.github/workflows/**`), daily `03:17 UTC`, manual | `.github/workflows/*.yml` against OSV.dev + OpenSSF `MAL-*` + SARIF | Yes (`fail-on-vuln: true`) |
+| **Trivy (Image) & Cosign** | `push` to `main` (`build.yml`) | Blocks publishing on fixable `HIGH`/`CRITICAL` OS CVEs, emits CycloneDX SBOM, and signs published digests keyless via Cosign | Yes |
+| **Socket Security & GitGuardian** | Every PR & `push` to `main` | Supply-chain risk signals & secret leak detection | PR status check |
+
+> **Why `guarddog` and `trivy fs` are not used here:** Both target PyPI/npm package lockfiles (`requirements.txt`, `uv.lock`, `package-lock.json`). This container image repository has no Python or npm lockfiles; workflows are covered by `zizmor` + `osv-scanner`, and the built container image is scanned by Trivy on build.
