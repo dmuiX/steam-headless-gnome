@@ -61,3 +61,5 @@ The build prefers `trixie-backports` for all APT package installations, includin
 | **Socket Security & GitGuardian** | Every PR & `push` to `main` | Supply-chain risk signals & secret leak detection | PR status check |
 
 > **Why `guarddog` and `trivy fs` are not used here:** Both target PyPI/npm package lockfiles (`requirements.txt`, `uv.lock`, `package-lock.json`). This container image repository has no Python or npm lockfiles; workflows are covered by `zizmor` + `osv-scanner`, and the built container image is scanned by Trivy on build.
+
+See [docs/supply-chain-security.md](docs/supply-chain-security.md) for the full lifecycle and scanner rationale.
