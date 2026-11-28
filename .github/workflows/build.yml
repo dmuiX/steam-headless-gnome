@@ -19,7 +19,17 @@ permissions:
   contents: read
 
 jobs:
+  security-gate:
+    name: Security Gate
+    if: github.event_name != 'schedule'
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: ./.github/workflows/workflow-security.yml
+
   pull-request:
+    needs: [security-gate]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -31,6 +41,7 @@ jobs:
         run: bash .github/lint.sh
 
   manual-test:
+    needs: [security-gate]
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -44,7 +55,8 @@ jobs:
           bash .github/test-session.sh steam-headless-gnome:test
 
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [security-gate]
+    if: always() && (needs.security-gate.result == 'success' || needs.security-gate.result == 'skipped') && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write
