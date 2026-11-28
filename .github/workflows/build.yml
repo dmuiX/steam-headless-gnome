@@ -19,7 +19,17 @@ permissions:
   contents: read
 
 jobs:
+  security-gate:
+    name: Security Gate
+    if: github.event_name != 'schedule'
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: ./.github/workflows/workflow-security.yml # zizmor: ignore[self-repository]
+
   pull-request:
+    needs: [security-gate]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -31,6 +41,7 @@ jobs:
         run: bash .github/lint.sh
 
   manual-test:
+    needs: [security-gate]
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -44,10 +55,12 @@ jobs:
           bash .github/test-session.sh steam-headless-gnome:test
 
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [security-gate]
+    if: always() && (needs.security-gate.result == 'success' || needs.security-gate.result == 'skipped') && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write
+      id-token: write
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
@@ -129,6 +142,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish the tested image
+        id: publish-image
         if: github.event_name != 'schedule' || steps.built.outputs.cache-hit != 'true'
         shell: bash
         run: |
@@ -138,7 +152,17 @@ jobs:
           docker tag steam-headless-gnome:test "$image:latest"
           docker push "$image:$version"
           docker push "$image:latest"
-          printf "Published \`%s\` and \`%s\`.\n" "$image:$version" "$image:latest" >> "$GITHUB_STEP_SUMMARY"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$image:$version" | cut -d'@' -f2)
+          echo "image_ref=${image}@${digest}" >> "$GITHUB_OUTPUT"
+          printf "Published \`%s\` and \`%s\` (\`%s\`).\n" "$image:$version" "$image:latest" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install Cosign
+        if: github.event_name != 'schedule' || steps.built.outputs.cache-hit != 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign published image with Cosign
+        if: github.event_name != 'schedule' || steps.built.outputs.cache-hit != 'true'
+        env:
+          IMAGE_REF: ${{ steps.publish-image.outputs.image_ref }}
+        run: cosign sign --yes "$IMAGE_REF"
       - name: Remember the successful scheduled build
         if: github.event_name == 'schedule' && steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
