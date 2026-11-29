@@ -33,7 +33,7 @@ scan() {
         elif grep -Fxq 'S:input/steam-headless-mouse-rcv' "$db"; then
             alias=steam-headless-mouse-rcv; label='Bolt mouse'
         elif [[ $(realpath -e "$entry" 2>/dev/null) == /sys/devices/virtual/input/* ]] &&
-            read -r name < "$entry/device/name"; then
+            read -r name < "$entry/device/name" 2>/dev/null; then
             case "$name" in
                 'libvirtualhid Keyboard'|'libvirtualhid Mouse'|'libvirtualhid Mouse (Absolute)') alias=${entry##*/} ;;
                 'Sunshine '*)

@@ -15,7 +15,7 @@ if [[ ${1:-} == --session ]]; then
     for ((attempt=0; attempt<30; attempt++)); do
         kill -0 "$gnome_pid"
         wm=$(xprop -root _NET_SUPPORTING_WM_CHECK | awk '/window id #/ {print $NF}')
-        if [[ -n $wm ]] && xprop -id "$wm" _NET_WM_NAME | grep -q 'GNOME Shell'; then
+        if [[ -n $wm ]] && xprop -id "$wm" _NET_WM_NAME | grep -F 'GNOME Shell' >/dev/null; then
             echo 'GNOME Shell is active on X11.'
             break
         fi
@@ -56,7 +56,7 @@ if [[ ${1:-} == --session ]]; then
     for ((attempt=0; attempt<10; attempt++)); do
         if busctl --user --timeout=1s --auto-start=no get-property org.kde.StatusNotifierWatcher \
             /StatusNotifierWatcher org.kde.StatusNotifierWatcher IsStatusNotifierHostRegistered \
-            2>/dev/null | grep -qx 'b true'; then break; fi
+            2>/dev/null | grep -Fx 'b true' >/dev/null; then break; fi
         sleep 1
     done
     sunshine "$config" system_tray=enabled &
@@ -101,6 +101,7 @@ wait_for_bus_name org.freedesktop.PolicyKit1 "$!"
 /usr/libexec/upowerd &
 wait_for_bus_name org.freedesktop.UPower "$!"
 if [[ ${PHYSICAL:-0} == 1 ]]; then
+    [[ -c /dev/dri/renderD128 ]] || { echo '/dev/dri/renderD128 is missing.' >&2; exit 1; }
     render_gid=$(stat -c %g /dev/dri/renderD128)
     if ! getent group "$render_gid" >/dev/null; then groupadd --gid "$render_gid" steam-render; fi
     render_group=$(getent group "$render_gid" | cut -d: -f1)
