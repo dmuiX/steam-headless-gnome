@@ -65,7 +65,7 @@ def get_arg(text: str, name: str) -> str:
 def set_arg(text: str, name: str, value: str) -> str:
     updated, count = re.subn(
         rf"^(ARG {re.escape(name)}=)\S+\s*$",
-        rf"\g<1>{value}",
+        lambda m: f"{m.group(1)}{value}",
         text,
         count=1,
         flags=re.M,
@@ -82,8 +82,8 @@ def check_sunshine(text: str) -> list[tuple[str, str]]:
         is_github=True,
     )
     tag = str(release.get("tag_name", "")).lstrip("v")
-    if not tag or tag == current_ver:
-        print(f"Sunshine up to date ({current_ver})")
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", tag) or tag == current_ver:
+        print(f"Sunshine up to date or invalid tag ({current_ver})")
         return []
 
     expected_name = f"sunshine_{tag}-1+debiantrixie_amd64.deb"
@@ -100,6 +100,9 @@ def check_sunshine(text: str) -> list[tuple[str, str]]:
         sha = digest.split(":", 1)[1]
     else:
         sha = fetch_sha256(asset["browser_download_url"])
+
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise ValueError(f"Invalid Sunshine SHA-256 digest: {sha!r}")
 
     print(f"Sunshine update: {current_ver} -> {tag} ({sha[:12]}...)")
     return [("SUNSHINE_VERSION", tag), ("SUNSHINE_SHA256", sha)]

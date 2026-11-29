@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      actions: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,14 +36,24 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Commit updated pins and trigger image build
+      - name: Open or update pull request with updated pins
         if: steps.check.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          branch="chore/update-dockerfile-pins"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
           git add Dockerfile
           git commit -m "chore(deps): update Dockerfile pinned versions and digests"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
-          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
+          gh auth setup-git
+          git push --force-with-lease origin "$branch"
+          if ! gh pr view "$branch" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --head "$branch" \
+              --base main \
+              --title "chore(deps): update Dockerfile pinned versions and digests" \
+              --body "Automated update of pinned upstream versions and SHA-256 digests in \`Dockerfile\`. Review changes and CI checks before merging."
+          fi
