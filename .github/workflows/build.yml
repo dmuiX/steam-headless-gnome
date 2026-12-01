@@ -15,10 +15,6 @@ on:
   schedule:
     - cron: '23 4 * * *'
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -34,6 +30,9 @@ jobs:
   pull-request:
     needs: [security-gate]
     if: github.event_name == 'pull_request'
+    concurrency:
+      group: ${{ github.workflow }}-pr-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -66,6 +65,9 @@ jobs:
       id-token: write
       attestations: write
       artifact-metadata: write
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
