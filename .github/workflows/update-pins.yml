@@ -29,7 +29,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 .github/update-pins.py
+          python3 .github/update-pins.py --summary-file "$RUNNER_TEMP/pin-updates.md"
           if git diff --quiet Dockerfile; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -42,18 +42,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           branch="chore/update-dockerfile-pins"
+          title="chore(deps): update Dockerfile pinned versions and digests"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
           git add Dockerfile
-          git commit -m "chore(deps): update Dockerfile pinned versions and digests"
+          git commit -m "$title"
           gh auth setup-git
+          git fetch origin "$branch" >/dev/null 2>&1 || true
           git push --force-with-lease origin "$branch"
-          if ! gh pr view "$branch" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          pr_number=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$pr_number" ]]; then
+            gh pr edit "$pr_number" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/pin-updates.md"
+          else
             gh pr create \
               --repo "$GITHUB_REPOSITORY" \
               --head "$branch" \
               --base main \
-              --title "chore(deps): update Dockerfile pinned versions and digests" \
-              --body "Automated update of pinned upstream versions and SHA-256 digests in \`Dockerfile\`. Review changes and CI checks before merging."
+              --title "$title" \
+              --body-file "$RUNNER_TEMP/pin-updates.md"
           fi

@@ -45,19 +45,19 @@ The build prefers `trixie-backports` for all APT package installations, includin
 ## 🤖 CI and updates
 
 - Pull requests run Bash syntax checks, ShellCheck and actionlint. To build and smoke-test a branch before merging, select that branch under **Actions → Build container image → Run workflow**, or run `gh workflow run build.yml --ref <branch>`. Neither path can publish. On `main`, pushes and manual dispatch build, test and scan before publishing to GHCR.
-- 🔍 Trivy blocks publishing on fixable HIGH and CRITICAL findings and generates a CycloneDX SBOM as a workflow artifact. The exact tested image is published under `latest` and a unique `sha-<commit>-<run>-<attempt>` tag. For reproducible deployment, pin the registry digest.
-- The hourly schedule (minute 23 UTC) checks the Debian package indexes, including security updates. If the indexes or revision have changed since a successful scheduled publish, it builds again. Release builds reuse Docker layers from GitHub Actions Cache; the APT layer is invalidated when the package-index fingerprint or the package-install instructions change. This checks repository indexes, not whether an individual changed package is installed in the image. GitHub may delay scheduled runs.
-- Dependabot checks the pinned Debian base daily and GitHub Actions weekly, proposing changes via pull request. The separately downloaded Sunshine package stays pinned; update its URL and SHA-256 together.
+- 🔍 Trivy blocks publishing on fixable HIGH and CRITICAL findings and generates a CycloneDX SBOM as a workflow artifact and OCI attestation. The exact tested image is published under `latest` and a unique `sha-<commit>-<run>-<attempt>` tag, signed keyless via Cosign, and attested with SLSA build provenance and CycloneDX SBOM via `actions/attest`. For reproducible deployment, pin the registry digest.
+- The daily schedule (`04:23 UTC`) checks the Debian package indexes, including security updates. If the indexes or revision have changed since a successful scheduled publish, it builds again (gated by `workflow-security.yml` and Trivy). Release builds reuse Docker layers from GitHub Actions Cache; the APT layer is invalidated when the package-index fingerprint or the package-install instructions change. This checks repository indexes, not whether an individual changed package is installed in the image. GitHub may delay scheduled runs.
+- Dependabot checks the pinned Debian base and GitHub Actions daily with a 3-day release cooldown, proposing changes via pull request. Upstream Dockerfile pins (Sunshine and GNOME Shell extensions) are checked daily by `update-pins.yml` with the same 3-day upstream release cooldown and proposed via pull request for review before merging.
 
 
 ## Supply-Chain Security & CI Scanning
 
 | Check | Trigger | Scope | Blocks CI? |
 | --- | --- | --- | --- |
-| **Dependabot Cooldown** | Automated PRs | 3-day cooldown (`cooldown.default-days: 3`) before opening PRs for new GitHub Actions and Docker updates | Preventive |
-| **zizmor** | PR & `push` to `main` (on `.github/workflows/**`), daily `03:17 UTC`, manual | `.github/workflows/**` (SHA pinning, template injection, permissions) + SARIF | Yes |
-| **osv-scanner** | PR & `push` to `main` (on `.github/workflows/**`), daily `03:17 UTC`, manual | `.github/workflows/*.yml` against OSV.dev + OpenSSF `MAL-*` + SARIF | Yes (`fail-on-vuln: true`) |
-| **Trivy (Image) & Cosign** | `push` to `main` (`build.yml`) | Blocks publishing on fixable `HIGH`/`CRITICAL` OS CVEs, emits CycloneDX SBOM, and signs published digests keyless via Cosign | Yes |
+| **Dependabot & Pin Cooldown** | Automated PRs (`dependabot.yml`, `update-pins.yml`) | 3-day cooldown before opening PRs for new GitHub Actions, Docker base, Sunshine, and GNOME extension updates | Preventive |
+| **zizmor** | PR, `push` to `main`, daily `03:17 UTC` & `04:23 UTC`, manual | `.github/workflows/**` (SHA pinning, template injection, permissions) + SARIF | Yes |
+| **osv-scanner** | PR, `push` to `main`, daily `03:17 UTC` & `04:23 UTC`, manual | `.github/workflows/*.yml` against OSV.dev + OpenSSF `MAL-*` + SARIF | Yes (`fail-on-vuln: true`) |
+| **Trivy, Cosign & OCI Attestations** | `push` to `main` & daily `04:23 UTC` (`build.yml`) | Blocks publishing on fixable `HIGH`/`CRITICAL` OS CVEs, signs published digests keyless via Cosign, and attaches SLSA build provenance + CycloneDX SBOM attestations to GHCR | Yes |
 | **Socket Security & GitGuardian** | Every PR & `push` to `main` | Supply-chain risk signals & secret leak detection | PR status check |
 
 > **Why `guarddog` and `trivy fs` are not used here:** Both target PyPI/npm package lockfiles (`requirements.txt`, `uv.lock`, `package-lock.json`). This container image repository has no Python or npm lockfiles; workflows are covered by `zizmor` + `osv-scanner`, and the built container image is scanned by Trivy on build.

@@ -13,7 +13,11 @@ on:
       - 'docs/**'
   workflow_dispatch:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '23 4 * * *'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -21,7 +25,6 @@ permissions:
 jobs:
   security-gate:
     name: Security Gate
-    if: github.event_name != 'schedule'
     permissions:
       contents: read
       security-events: write
@@ -56,14 +59,13 @@ jobs:
 
   publish:
     needs: [security-gate]
-    if: always() && (needs.security-gate.result == 'success' || needs.security-gate.result == 'skipped') && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write
       id-token: write
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
+      attestations: write
+      artifact-metadata: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -153,6 +155,8 @@ jobs:
           docker push "$image:$version"
           docker push "$image:latest"
           digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$image:$version" | cut -d'@' -f2)
+          echo "image_name=${image}" >> "$GITHUB_OUTPUT"
+          echo "image_digest=${digest}" >> "$GITHUB_OUTPUT"
           echo "image_ref=${image}@${digest}" >> "$GITHUB_OUTPUT"
           printf "Published \`%s\` and \`%s\` (\`%s\`).\n" "$image:$version" "$image:latest" "$digest" >> "$GITHUB_STEP_SUMMARY"
       - name: Install Cosign
@@ -163,6 +167,21 @@ jobs:
         env:
           IMAGE_REF: ${{ steps.publish-image.outputs.image_ref }}
         run: cosign sign --yes "$IMAGE_REF"
+      - name: Attest SLSA build provenance
+        if: github.event_name != 'schedule' || steps.built.outputs.cache-hit != 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.publish-image.outputs.image_name }}
+          subject-digest: ${{ steps.publish-image.outputs.image_digest }}
+          push-to-registry: true
+      - name: Attest CycloneDX SBOM
+        if: github.event_name != 'schedule' || steps.built.outputs.cache-hit != 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.publish-image.outputs.image_name }}
+          subject-digest: ${{ steps.publish-image.outputs.image_digest }}
+          sbom-path: sbom.cdx.json
+          push-to-registry: true
       - name: Remember the successful scheduled build
         if: github.event_name == 'schedule' && steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
