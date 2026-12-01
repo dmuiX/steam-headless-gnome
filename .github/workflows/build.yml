@@ -157,9 +157,11 @@ jobs:
           docker push "$image:$version"
           docker push "$image:latest"
           digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$image:$version" | cut -d'@' -f2)
-          echo "image_name=${image}" >> "$GITHUB_OUTPUT"
-          echo "image_digest=${digest}" >> "$GITHUB_OUTPUT"
-          echo "image_ref=${image}@${digest}" >> "$GITHUB_OUTPUT"
+          {
+            echo "image_name=${image}"
+            echo "image_digest=${digest}"
+            echo "image_ref=${image}@${digest}"
+          } >> "$GITHUB_OUTPUT"
           printf "Published \`%s\` and \`%s\` (\`%s\`).\n" "$image:$version" "$image:latest" "$digest" >> "$GITHUB_STEP_SUMMARY"
       - name: Install Cosign
         if: github.event_name != 'schedule' || steps.built.outputs.cache-hit != 'true'
