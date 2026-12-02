@@ -274,12 +274,12 @@ def main():
                 libXtst.XTestFakeRelativeMotionEvent(dpy, 0, int(value), 0)
             elif code == REL_WHEEL and value:
                 btn = 4 if value > 0 else 5
-                for _ in range(abs(int(value))):
+                for _ in range(min(abs(int(value)), 100)):
                     libXtst.XTestFakeButtonEvent(dpy, btn, 1, 0)
                     libXtst.XTestFakeButtonEvent(dpy, btn, 0, 0)
             elif code == REL_HWHEEL and value:
                 btn = 7 if value > 0 else 6
-                for _ in range(abs(int(value))):
+                for _ in range(min(abs(int(value)), 100)):
                     libXtst.XTestFakeButtonEvent(dpy, btn, 1, 0)
                     libXtst.XTestFakeButtonEvent(dpy, btn, 0, 0)
             else:
@@ -333,6 +333,11 @@ def main():
             d = devs.get(fd)
             if d is None:
                 continue
+            if mask & (select.POLLHUP | select.POLLERR | select.POLLNVAL):
+                for node, nfd in list(nodes.items()):
+                    if nfd == fd:
+                        close_node(node)
+                continue
             try:
                 data = os.read(fd, EV_SIZE * 64)
             except OSError:
@@ -342,6 +347,9 @@ def main():
                         close_node(node)
                 continue
             if not data:
+                for node, nfd in list(nodes.items()):
+                    if nfd == fd:
+                        close_node(node)
                 continue
             d.buf += data
             while len(d.buf) >= EV_SIZE:
