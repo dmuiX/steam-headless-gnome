@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   security-gate:
     name: Security Gate
@@ -28,7 +32,6 @@ jobs:
     uses: ./.github/workflows/workflow-security.yml # zizmor: ignore[self-repository]
 
   pull-request:
-    needs: [security-gate]
     if: github.event_name == 'pull_request'
     concurrency:
       group: ${{ github.workflow }}-pr-${{ github.ref }}
