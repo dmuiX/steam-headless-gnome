@@ -19,7 +19,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@9e2833dfb1c98799f1278817a83267c03e96c8b4 # v1.0.1
+    uses: dmuiX/k3s-on-omv-infra/.github/workflows/workflow-security.yml@d4cf809082d59abd5c28524e75e77fa8f8fab771 # v1.0.4
     with:
       allow-no-lockfiles: true
       upload-sarif: true
